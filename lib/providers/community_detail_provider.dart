@@ -129,9 +129,14 @@ class CommunityDetailProvider extends ChangeNotifier {
     });
   }
 
+  String? _nullIfEmpty(String? s) =>
+      (s == null || s.trim().isEmpty) ? null : s.trim();
+
   Future<void> update({
     required String name,
     String? description,
+    String? about,
+    String? rules,
     XFile? image,
   }) async {
     String? url;
@@ -153,9 +158,9 @@ class CommunityDetailProvider extends ChangeNotifier {
         .from('communities')
         .update({
           'name': name,
-          'description': (description == null || description.isEmpty)
-              ? null
-              : description,
+          'description': _nullIfEmpty(description),
+          'about': _nullIfEmpty(about),
+          'rules': _nullIfEmpty(rules),
           if (url != null) 'image_url': url,
         })
         .eq('id', communityId)

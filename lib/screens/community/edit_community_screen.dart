@@ -10,6 +10,9 @@ import '../../providers/community_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../widgets/app_card.dart';
 
+const _maxRules = 10;
+const _maxRuleLength = 140;
+
 class EditCommunityScreen extends StatefulWidget {
   const EditCommunityScreen({super.key});
   @override
@@ -19,6 +22,8 @@ class EditCommunityScreen extends StatefulWidget {
 class _EditCommunityScreenState extends State<EditCommunityScreen> {
   late final TextEditingController _name;
   late final TextEditingController _desc;
+  late final TextEditingController _about;
+  late final TextEditingController _rules;
   String? _imageUrl;
   XFile? _image;
   Uint8List? _bytes;
@@ -30,6 +35,8 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
     final c = context.read<CommunityDetailProvider>().info!;
     _name = TextEditingController(text: c.name);
     _desc = TextEditingController(text: c.description ?? '');
+    _about = TextEditingController(text: c.about ?? '');
+    _rules = TextEditingController(text: c.rules ?? '');
     _imageUrl = c.imageUrl;
   }
 
@@ -37,6 +44,8 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
   void dispose() {
     _name.dispose();
     _desc.dispose();
+    _about.dispose();
+    _rules.dispose();
     super.dispose();
   }
 
@@ -63,12 +72,33 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
       _snack('Nama komunitas wajib diisi');
       return;
     }
+    // satu aturan per baris, baris kosong dibuang
+    final lines = _rules.text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (lines.length > _maxRules) {
+      _snack('Maksimal $_maxRules aturan');
+      return;
+    }
+    if (lines.any((l) => l.length > _maxRuleLength)) {
+      _snack('Satu aturan maksimal $_maxRuleLength karakter');
+      return;
+    }
+
     final p = context.read<CommunityDetailProvider>();
     final cp = context.read<CommunityProvider>();
     final pp = context.read<PostProvider>();
     setState(() => _saving = true);
     try {
-      await p.update(name: name, description: _desc.text.trim(), image: _image);
+      await p.update(
+        name: name,
+        description: _desc.text,
+        about: _about.text,
+        rules: lines.join('\n'),
+        image: _image,
+      );
       cp.fetch();
       pp.fetch(); // nama komunitas di kartu postingan ikut berubah
       if (mounted) Navigator.pop(context);
@@ -124,10 +154,42 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
                 ),
                 TextField(
                   controller: _desc,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Deskripsi'),
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Deskripsi singkat',
+                    helperText: 'Satu kalimat, tampil di daftar komunitas',
+                  ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: TextField(
+              controller: _about,
+              maxLines: 6,
+              maxLength: 1000,
+              decoration: const InputDecoration(
+                labelText: 'Perkenalan komunitas',
+                alignLabelWithHint: true,
+                helperText: 'Ceritakan isi komunitas ini dan apa yang membuatnya menarik',
+                helperMaxLines: 2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: TextField(
+              controller: _rules,
+              maxLines: 8,
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                labelText: 'Aturan komunitas',
+                alignLabelWithHint: true,
+                helperText:
+                    'Satu aturan per baris (maksimal $_maxRules aturan)',
+                hintText: 'Saling menghormati\nDilarang spam',
+              ),
             ),
           ),
           const SizedBox(height: 24),

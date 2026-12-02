@@ -11,6 +11,7 @@ class UserProfileProvider extends ChangeNotifier {
   String? avatarUrl, bio;
   DateTime? joinedAt;
   int friendCount = 0;
+  List<String> interests = [];
   List<String> communities = [];
   List<Post> posts = [];
   bool loading = false;
@@ -31,6 +32,9 @@ class UserProfileProvider extends ChangeNotifier {
       avatarUrl = profile['avatar_url'];
       bio = profile['bio'];
       joinedAt = DateTime.parse(profile['created_at']).toLocal();
+      interests = ((profile['interests'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toList();
 
       // hanya angka: daftar teman orang lain tidak bisa dibaca (lihat RLS)
       final count = await supabase.rpc(

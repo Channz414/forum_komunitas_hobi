@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/theme.dart';
+import '../../models/community.dart';
 import '../../models/event.dart';
 import '../../providers/community_detail_provider.dart';
 import '../../providers/community_provider.dart';
@@ -49,6 +51,49 @@ class _CommunityDetailView extends StatelessWidget {
   final String? fallbackName;
   const _CommunityDetailView({this.fallbackName});
 
+  // dialog gabung: aturan ditampilkan dan harus disetujui dulu
+  Future<bool> _confirmJoin(BuildContext context, Community c) async {
+    final rules = c.ruleList;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Gabung ke ${c.name}?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (rules.isEmpty)
+                const Text('Anda akan bergabung ke komunitas ini.')
+              else ...[
+                const Text(
+                  'Dengan bergabung, Anda setuju mengikuti aturan komunitas:',
+                ),
+                const SizedBox(height: 12),
+                for (var i = 0; i < rules.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('${i + 1}. ${rules[i]}'),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(rules.isEmpty ? 'Gabung' : 'Setuju & Gabung'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
   Future<void> _toggle(BuildContext context) async {
     final p = context.read<CommunityDetailProvider>();
     final cp = context.read<CommunityProvider>();
@@ -57,8 +102,8 @@ class _CommunityDetailView extends StatelessWidget {
     final c = p.info;
     if (c == null) return;
 
-    // keluar butuh konfirmasi, gabung langsung
     if (c.joined) {
+      // keluar butuh konfirmasi
       final ok = await confirmDialog(
         context,
         title: 'Keluar dari ${c.name}?',
@@ -68,6 +113,9 @@ class _CommunityDetailView extends StatelessWidget {
         confirmLabel: 'Keluar',
       );
       if (!ok) return;
+    } else {
+      // gabung: tampilkan aturan dulu
+      if (!await _confirmJoin(context, c)) return;
     }
     try {
       await p.toggleJoin();
@@ -183,6 +231,72 @@ class _CommunityDetailView extends StatelessWidget {
     }
   }
 
+  Widget _stat(IconData icon, String text) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(text)],
+  );
+
+  // kartu "Tentang & Aturan": terbuka untuk yang belum gabung,
+  // ringkas (bisa dibuka) untuk anggota
+  Widget _aboutCard(BuildContext context, Community c) {
+    final about = (c.about != null && c.about!.trim().isNotEmpty)
+        ? c.about!.trim()
+        : (c.description ?? '').trim();
+    final rules = c.ruleList;
+    const heading = TextStyle(fontSize: 14, fontWeight: FontWeight.w800);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: ValueKey('about_${c.id}'),
+          initiallyExpanded: !c.joined,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          collapsedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          title: const Text(
+            'Tentang & Aturan Komunitas',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          children: [
+            const Text('Tentang komunitas', style: heading),
+            const SizedBox(height: 6),
+            Text(about.isEmpty ? 'Belum ada perkenalan komunitas.' : about),
+            const SizedBox(height: 16),
+            const Text('Aturan komunitas', style: heading),
+            const SizedBox(height: 8),
+            if (rules.isEmpty)
+              const Text('Belum ada aturan.')
+            else
+              for (var i = 0; i < rules.length; i++)
+                _RuleRow(number: i + 1, text: rules[i]),
+            if (c.isOwner && (about.isEmpty || rules.isEmpty))
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Lengkapi lewat menu ⋯ → Edit komunitas',
+                  style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<CommunityDetailProvider>();
@@ -207,6 +321,9 @@ class _CommunityDetailView extends StatelessWidget {
         ),
       );
     } else {
+      final hasAbout = c.about != null && c.about!.trim().isNotEmpty;
+      final hasDesc = c.description != null && c.description!.isNotEmpty;
+
       children.addAll([
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -225,15 +342,21 @@ class _CommunityDetailView extends StatelessWidget {
           c.name,
           style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 4),
-        Row(
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
           children: [
-            const Icon(Icons.people_outline, size: 18),
-            const SizedBox(width: 6),
-            Text('${formatNumber(c.memberCount)} Anggota'),
+            _stat(
+              Icons.people_outline,
+              '${formatNumber(c.memberCount)} Anggota',
+            ),
+            _stat(Icons.article_outlined, '${c.postCount} Postingan'),
+            _stat(Icons.event_outlined, '${c.eventCount} Event'),
           ],
         ),
-        if (c.description != null && c.description!.isNotEmpty)
+        // deskripsi singkat; kalau perkenalan kosong, deskripsi ada di kartu
+        if (hasAbout && hasDesc)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(c.description!),
@@ -255,7 +378,7 @@ class _CommunityDetailView extends StatelessWidget {
           ),
         const SizedBox(height: 16),
         // bukan anggota: tombol Gabung (tab apa pun)
-        if (!c.joined) ...[
+        if (!c.joined)
           SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -263,8 +386,8 @@ class _CommunityDetailView extends StatelessWidget {
               child: const Text('Gabung'),
             ),
           ),
-          const SizedBox(height: 12),
-        ],
+        _aboutCard(context, c),
+        const SizedBox(height: 16),
         // chip tab: Postingan / Event
         Row(
           children: [
@@ -409,4 +532,37 @@ class _CommunityDetailView extends StatelessWidget {
     color: const Color(0xFFD9D9D9),
     child: const Icon(Icons.groups, size: 56, color: Colors.white),
   );
+}
+
+class _RuleRow extends StatelessWidget {
+  final int number;
+  final String text;
+  const _RuleRow({required this.number, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.chip,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$number',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
 }

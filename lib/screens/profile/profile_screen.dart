@@ -5,9 +5,11 @@ import '../../core/config.dart';
 import '../../providers/friend_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../widgets/interest_tags.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/user_avatar.dart';
 import '../friend/friend_list_screen.dart';
+import '../onboarding/interest_picker_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -52,32 +54,59 @@ class ProfileScreen extends StatelessWidget {
                   child: Text(pp.bio!, textAlign: TextAlign.center),
                 ),
               ),
-            // ketuk jumlah teman -> daftar teman (hanya terlihat oleh sendiri)
+            // tagar ketertarikan
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Center(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const FriendListScreen()),
+              child: Column(
+                children: [
+                  if (pp.interests.isNotEmpty)
+                    InterestTags(
+                      tags: pp.interests,
+                      alignment: WrapAlignment.center,
+                    ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const InterestPickerScreen(),
+                      ),
+                    ),
+                    icon: Icon(
+                      pp.interests.isEmpty ? Icons.add : Icons.edit_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      pp.interests.isEmpty
+                          ? 'Tambahkan ketertarikan'
+                          : 'Ubah ketertarikan',
+                    ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '$friendCount Teman',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right, size: 18),
-                      ],
-                    ),
+                ],
+              ),
+            ),
+            // ketuk jumlah teman -> daftar teman (hanya terlihat oleh sendiri)
+            Center(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const FriendListScreen()),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$friendCount Teman',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ],
                   ),
                 ),
               ),

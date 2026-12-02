@@ -1,12 +1,21 @@
 class UserLite {
   final String id, username;
   final String? avatarUrl;
-  UserLite({required this.id, required this.username, this.avatarUrl});
+  final List<String> interests;
+  UserLite({
+    required this.id,
+    required this.username,
+    this.avatarUrl,
+    this.interests = const [],
+  });
 
   factory UserLite.fromMap(Map<String, dynamic> m) => UserLite(
     id: m['id'],
     username: m['username'],
     avatarUrl: m['avatar_url'],
+    interests: ((m['interests'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toList(),
   );
 }
 

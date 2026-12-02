@@ -5,8 +5,10 @@ import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../providers/post_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../widgets/friend_button.dart';
+import '../../widgets/interest_tags.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/user_avatar.dart';
 import '../friend/friend_list_screen.dart';
@@ -34,10 +36,12 @@ class _UserProfileView extends StatelessWidget {
   Widget build(BuildContext context) {
     final up = context.watch<UserProfileProvider>();
     context.watch<PostProvider>(); // supaya like di kartu ikut ter-update
+    final mine = context.watch<ProfileProvider>().interests.toSet();
     final title = up.username.isNotEmpty
         ? up.username
         : (fallbackName ?? 'Profil');
     final isMe = userId == supabase.auth.currentUser?.id;
+    final shared = up.interests.where(mine.contains).length;
 
     final countText = Text(
       '${up.friendCount} Teman',
@@ -85,6 +89,31 @@ class _UserProfileView extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 8),
                   child: Center(
                     child: Text(up.bio!, textAlign: TextAlign.center),
+                  ),
+                ),
+              // tagar ketertarikan; yang sama dengan saya diberi warna
+              if (up.interests.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    children: [
+                      InterestTags(
+                        tags: up.interests,
+                        highlight: isMe ? const <String>{} : mine,
+                        alignment: WrapAlignment.center,
+                      ),
+                      if (!isMe && shared > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '$shared ketertarikan sama dengan Anda',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               // jumlah teman: profil sendiri bisa diketuk buat lihat daftar,
