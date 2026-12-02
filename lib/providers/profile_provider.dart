@@ -8,6 +8,11 @@ import '../models/post.dart';
 class ProfileProvider extends ChangeNotifier {
   String username = '';
   String? avatarUrl, bio;
+  List<String> interests = [];
+  bool onboarded = true;
+  // ID akun yang datanya sedang dimuat di sini. Dipakai gerbang di main.dart
+  // supaya data akun sebelumnya (habis logout) tidak dikira milik akun baru.
+  String? loadedUserId;
   List<Post> posts = [];
   bool loading = false;
   String? error;
@@ -23,7 +28,7 @@ class ProfileProvider extends ChangeNotifier {
     try {
       final profile = await supabase
           .from('profiles')
-          .select('username, avatar_url, bio')
+          .select('username, avatar_url, bio, interests, onboarded')
           .eq('id', user.id)
           .maybeSingle();
       username =
@@ -32,6 +37,12 @@ class ProfileProvider extends ChangeNotifier {
           '';
       avatarUrl = profile?['avatar_url'] as String?;
       bio = profile?['bio'] as String?;
+      interests = ((profile?['interests'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toList();
+      onboarded = (profile?['onboarded'] as bool?) ?? true;
+      loadedUserId = user.id;
+
       final data = await supabase
           .from('posts_feed')
           .select()
@@ -59,6 +70,20 @@ class ProfileProvider extends ChangeNotifier {
     final value = text.trim().isEmpty ? null : text.trim();
     await supabase.from('profiles').update({'bio': value}).eq('id', uid);
     bio = value;
+    notifyListeners();
+  }
+
+  // menyimpan ketertarikan sekaligus menandai onboarding selesai
+  Future<void> saveInterests(List<String> list) async {
+    final uid = supabase.auth.currentUser!.id;
+    final res = await supabase
+        .from('profiles')
+        .update({'interests': list, 'onboarded': true})
+        .eq('id', uid)
+        .select('id');
+    if (res.isEmpty) throw 'Profil tidak ditemukan';
+    interests = list;
+    onboarded = true;
     notifyListeners();
   }
 

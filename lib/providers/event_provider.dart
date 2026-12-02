@@ -83,6 +83,8 @@ class EventProvider extends ChangeNotifier {
     required String title,
     String? description,
     String? location,
+    double? latitude,
+    double? longitude,
     required DateTime startsAt,
   }) async {
     final uid = supabase.auth.currentUser!.id;
@@ -96,11 +98,13 @@ class EventProvider extends ChangeNotifier {
               ? null
               : description,
           'location': (location == null || location.isEmpty) ? null : location,
+          'latitude': latitude,
+          'longitude': longitude,
           'starts_at': startsAt.toUtc().toIso8601String(),
         })
         .select('id')
         .single();
-    // pembuat otomatis ikut, sama seperti pembuat komunitas otomatis jadi anggota
+    // pembuat otomatis ikut
     await supabase.from('event_participants').insert({
       'event_id': row['id'],
       'user_id': uid,

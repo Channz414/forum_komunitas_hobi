@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../providers/community_provider.dart';
 import '../../providers/event_provider.dart';
 import '../../widgets/app_card.dart';
+import 'location_picker_screen.dart';
 
 class CreateEventScreen extends StatefulWidget {
   const CreateEventScreen({super.key});
@@ -18,6 +19,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   final _location = TextEditingController();
   String? _communityId;
   DateTime? _startsAt;
+  double? _lat, _lng; // titik peta (opsional)
   bool _saving = false;
 
   @override
@@ -56,6 +58,25 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
+  Future<void> _pickOnMap() async {
+    final res = await Navigator.push<PickedLocation>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          initialLat: _lat,
+          initialLng: _lng,
+          initialAddress: _location.text,
+        ),
+      ),
+    );
+    if (res == null) return;
+    setState(() {
+      _lat = res.lat;
+      _lng = res.lng;
+      _location.text = res.address; // tetap bisa diedit manual setelahnya
+    });
+  }
+
   Future<void> _submit() async {
     if (_communityId == null ||
         _title.text.trim().isEmpty ||
@@ -70,6 +91,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         title: _title.text.trim(),
         description: _desc.text.trim(),
         location: _location.text.trim(),
+        latitude: _lat,
+        longitude: _lng,
         startsAt: _startsAt!,
       );
       if (mounted) Navigator.pop(context);
@@ -84,6 +107,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   @override
   Widget build(BuildContext context) {
     final communities = context.watch<CommunityProvider>().joined;
+    final selected = communities.any((c) => c.id == _communityId)
+        ? _communityId
+        : null;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Buat Event')),
       body: ListView(
@@ -94,7 +121,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 isExpanded: true,
-                value: _communityId,
+                value: selected,
                 hint: const Text('Pilih komunitas'),
                 items: [
                   for (final c in communities)
@@ -121,6 +148,42 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                   controller: _location,
                   decoration: const InputDecoration(labelText: 'Lokasi'),
                 ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _pickOnMap,
+                        icon: const Icon(Icons.map_outlined, size: 18),
+                        label: Text(
+                          _lat == null ? 'Pilih di peta' : 'Ubah titik di peta',
+                        ),
+                      ),
+                      if (_lat != null)
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _lat = null;
+                            _lng = null;
+                          }),
+                          child: const Text('Hapus titik'),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_lat != null)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        '✓ Titik peta sudah dipilih',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
