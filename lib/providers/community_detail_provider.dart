@@ -97,13 +97,19 @@ class CommunityDetailProvider extends ChangeNotifier {
     await fetch();
   }
 
-  // pemilik di urutan pertama, sisanya urut abjad
+  // urutan: pemilik, moderator, lalu anggota biasa (masing-masing urut abjad)
   Future<List<CommunityMember>> fetchMembers() async {
     final data = await supabase
         .from('community_members')
         .select('user_id, profiles(username, avatar_url)')
         .eq('community_id', communityId);
+    final mods = await supabase
+        .from('community_moderators')
+        .select('user_id')
+        .eq('community_id', communityId);
+    final modIds = mods.map<String>((m) => m['user_id'] as String).toSet();
     final ownerId = info?.ownerId;
+
     final list = data
         .map<CommunityMember>(
           (m) => CommunityMember(
@@ -111,14 +117,37 @@ class CommunityDetailProvider extends ChangeNotifier {
             username: m['profiles']['username'],
             avatarUrl: m['profiles']['avatar_url'],
             isOwner: m['user_id'] == ownerId,
+            isModerator: modIds.contains(m['user_id']),
           ),
         )
         .toList();
+
+    int rank(CommunityMember m) => m.isOwner ? 0 : (m.isModerator ? 1 : 2);
     list.sort((a, b) {
-      if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
-      return a.username.toLowerCase().compareTo(b.username.toLowerCase());
+      final d = rank(a) - rank(b);
+      return d != 0
+          ? d
+          : a.username.toLowerCase().compareTo(b.username.toLowerCase());
     });
     return list;
+  }
+
+  // hanya pemilik yang lolos RLS; kalau ditolak, insert melempar error
+  Future<void> addModerator(String userId) async {
+    await supabase.from('community_moderators').insert({
+      'community_id': communityId,
+      'user_id': userId,
+      'added_by': supabase.auth.currentUser!.id,
+    });
+  }
+
+  Future<void> removeModerator(String userId) async {
+    final res = await supabase
+        .from('community_moderators')
+        .delete()
+        .match({'community_id': communityId, 'user_id': userId})
+        .select('user_id');
+    if (res.isEmpty) throw 'Tidak bisa mencabut moderator ini';
   }
 
   Future<void> report(String reason) async {

@@ -8,6 +8,7 @@ import '../providers/friend_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/post_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/settings_provider.dart';
 import 'community/community_screen.dart';
 import 'event/event_screen.dart';
 import 'friend/friends_screen.dart';
@@ -49,6 +50,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.watch<SettingsProvider>().t;
     final unread = context.watch<NotificationProvider>().unreadCount;
     final requests = context.watch<FriendProvider>().incoming.length;
 
@@ -76,21 +78,21 @@ class _MainShellState extends State<MainShell> {
                 _NavItem(
                   icon: Icons.home_outlined,
                   activeIcon: Icons.home,
-                  label: 'Beranda',
+                  label: t('nav.home'),
                   selected: _tab == 0,
                   onTap: () => _go(0),
                 ),
                 _NavItem(
                   icon: Icons.groups_outlined,
                   activeIcon: Icons.groups,
-                  label: 'Komunitas',
+                  label: t('nav.communities'),
                   selected: _tab == 1,
                   onTap: () => _go(1),
                 ),
                 _NavItem(
                   icon: Icons.people_outline,
                   activeIcon: Icons.people,
-                  label: 'Teman',
+                  label: t('nav.friends'),
                   selected: _tab == 2,
                   badge: requests,
                   onTap: () => _go(2),
@@ -99,7 +101,7 @@ class _MainShellState extends State<MainShell> {
                 _NavItem(
                   icon: Icons.add_circle_outline,
                   activeIcon: Icons.add_circle,
-                  label: 'Buat',
+                  label: t('nav.create'),
                   selected: false,
                   iconSize: 32,
                   onTap: () => Navigator.push(
@@ -110,14 +112,14 @@ class _MainShellState extends State<MainShell> {
                 _NavItem(
                   icon: Icons.calendar_today_outlined,
                   activeIcon: Icons.calendar_month,
-                  label: 'Event',
+                  label: t('nav.events'),
                   selected: _tab == 3,
                   onTap: () => _go(3),
                 ),
                 _NavItem(
                   icon: Icons.notifications_none,
                   activeIcon: Icons.notifications,
-                  label: 'Notifikasi',
+                  label: t('nav.notifications'),
                   selected: _tab == 4,
                   badge: unread,
                   onTap: () => _go(4),
@@ -125,7 +127,7 @@ class _MainShellState extends State<MainShell> {
                 _NavItem(
                   icon: Icons.account_circle_outlined,
                   activeIcon: Icons.account_circle,
-                  label: 'Profil',
+                  label: t('nav.profile'),
                   selected: _tab == 5,
                   onTap: () => _go(5),
                 ),
@@ -167,7 +169,6 @@ class _NavItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             // tinggi area ikon dikunci, supaya label semua item sejajar
-            // walaupun ukuran ikon "Buat" lebih besar
             SizedBox(
               height: 32,
               child: Center(
@@ -207,8 +208,7 @@ class _NavItem extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            // 7 item membuat tiap kolom sempit, label otomatis mengecil
-            // kalau tidak muat (tidak sampai terpotong)
+            // label otomatis mengecil kalau tidak muat (tidak sampai terpotong)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: FittedBox(

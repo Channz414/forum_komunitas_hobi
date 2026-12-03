@@ -52,14 +52,15 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Kobbies',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              height: 46,
+                              child: Image.asset(
+                                'assets/images/kobbies-logo.png',
+                                fit: BoxFit.contain,
+                              ),
                             ),
                           ),
                         ),

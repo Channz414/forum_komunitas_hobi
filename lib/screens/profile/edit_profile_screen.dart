@@ -3,12 +3,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/interest_tags.dart';
 import '../../widgets/user_avatar.dart';
+import '../onboarding/interest_picker_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -43,6 +45,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   // ---------- foto ----------
   Future<void> _photoMenu() async {
     final pp = context.read<ProfileProvider>();
+    final t = context.read<SettingsProvider>().t;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -51,13 +54,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Pilih dari galeri'),
+              title: Text(t('edit.photoGallery')),
               onTap: () => Navigator.pop(ctx, 'pick'),
             ),
             if (pp.avatarUrl != null)
               ListTile(
                 leading: const Icon(Icons.delete_outline),
-                title: const Text('Hapus foto'),
+                title: Text(t('edit.photoRemove')),
                 onTap: () => Navigator.pop(ctx, 'remove'),
               ),
           ],
@@ -71,6 +74,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _pickPhoto() async {
     final pp = context.read<ProfileProvider>();
     final posts = context.read<PostProvider>();
+    final t = context.read<SettingsProvider>().t;
     final x = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 80,
@@ -82,7 +86,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       await pp.setAvatar(x);
       posts.fetch(); // supaya avatar di feed ikut berubah
     } catch (e) {
-      if (mounted) _snack('Gagal mengganti foto: $e');
+      if (mounted) _snack(t('edit.photoFailed', {'e': '$e'}));
     }
     if (mounted) setState(() => _uploading = false);
   }
@@ -90,11 +94,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _removePhoto() async {
     final pp = context.read<ProfileProvider>();
     final posts = context.read<PostProvider>();
+    final t = context.read<SettingsProvider>().t;
     try {
       await pp.removeAvatar();
       posts.fetch();
     } catch (e) {
-      if (mounted) _snack('Gagal menghapus foto: $e');
+      if (mounted) _snack(t('edit.photoFailed', {'e': '$e'}));
     }
   }
 
@@ -102,9 +107,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _saveProfile() async {
     final pp = context.read<ProfileProvider>();
     final posts = context.read<PostProvider>();
+    final t = context.read<SettingsProvider>().t;
     final name = _username.text.trim();
     if (!RegExp(r'^[a-zA-Z0-9_.]{3,20}$').hasMatch(name)) {
-      _snack('Username 3-20 karakter: huruf, angka, titik, atau underscore');
+      _snack(t('auth.usernameRule'));
       return;
     }
     setState(() => _saving = true);
@@ -112,198 +118,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (name != pp.username) await pp.updateUsername(name);
       if (_bio.text.trim() != (pp.bio ?? '')) await pp.updateBio(_bio.text);
       posts.fetch();
-      if (mounted) _snack('Profil disimpan');
+      if (mounted) _snack(t('edit.saved'));
     } on PostgrestException catch (e) {
       // 23505 = unique violation (username sudah dipakai)
       if (mounted) {
         _snack(
           e.code == '23505'
-              ? 'Username sudah dipakai'
-              : 'Gagal menyimpan: ${e.message}',
+              ? t('edit.usernameTaken')
+              : t('edit.saveFailed', {'e': e.message}),
         );
       }
     } catch (e) {
-      if (mounted) _snack('Gagal menyimpan: $e');
+      if (mounted) _snack(t('edit.saveFailed', {'e': '$e'}));
     }
     if (mounted) setState(() => _saving = false);
   }
 
-  // ---------- email ----------
-  Future<void> _changeEmail() async {
-    final c = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ganti email'),
-        content: TextField(
-          controller: c,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email baru'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    final email = c.text.trim();
-    if (ok != true || !mounted) return;
-    if (!email.contains('@')) {
-      _snack('Format email tidak valid');
-      return;
-    }
-    try {
-      await supabase.auth.updateUser(UserAttributes(email: email));
-      if (mounted) {
-        _snack(
-          'Permintaan ganti email dikirim. '
-          'Jika diminta, cek inbox untuk konfirmasi.',
-        );
-      }
-    } on AuthException catch (e) {
-      if (mounted) _snack(e.message);
-    } catch (e) {
-      if (mounted) _snack('Gagal mengganti email: $e');
-    }
-  }
-
-  // ---------- password ----------
-  Future<void> _changePassword() async {
-    final cur = TextEditingController();
-    final next = TextEditingController();
-    final confirm = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ganti password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: cur,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password lama'),
-            ),
-            TextField(
-              controller: next,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password baru'),
-            ),
-            TextField(
-              controller: confirm,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Ulangi password baru',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (next.text.length < 6) {
-      _snack('Password baru minimal 6 karakter');
-      return;
-    }
-    if (next.text != confirm.text) {
-      _snack('Konfirmasi password tidak sama');
-      return;
-    }
-    try {
-      final email = supabase.auth.currentUser?.email;
-      if (email == null) throw 'Email tidak ditemukan';
-      // verifikasi password lama dengan login ulang
-      await supabase.auth.signInWithPassword(email: email, password: cur.text);
-      await supabase.auth.updateUser(UserAttributes(password: next.text));
-      if (mounted) _snack('Password berhasil diganti');
-    } on AuthException catch (e) {
-      if (mounted) {
-        _snack(
-          e.message.contains('Invalid login')
-              ? 'Password lama salah'
-              : e.message,
-        );
-      }
-    } catch (e) {
-      if (mounted) _snack('Gagal mengganti password: $e');
-    }
-  }
-
-  // ---------- hapus akun ----------
-  Future<void> _deleteAccount() async {
-    final nav = Navigator.of(context);
-    final c = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Hapus akun?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Semua postingan, komentar, dan event buatan Anda akan '
-                'dihapus permanen dan tidak bisa dikembalikan. '
-                'Ketik HAPUS untuk konfirmasi.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: c,
-                onChanged: (_) => setS(() {}),
-                decoration: const InputDecoration(hintText: 'HAPUS'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: c.text == 'HAPUS'
-                  ? () => Navigator.pop(ctx, true)
-                  : null,
-              child: const Text('Hapus akun'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    try {
-      await supabase.rpc('delete_my_account');
-      try {
-        await supabase.auth.signOut(scope: SignOutScope.local);
-      } catch (_) {}
-      // tutup semua layar yang numpuk, sisakan halaman login
-      nav.popUntil((r) => r.isFirst);
-    } catch (e) {
-      if (mounted) _snack('Gagal menghapus akun: $e');
-    }
-  }
-
-  Widget _section(String t) => Padding(
+  Widget _section(String title) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
     child: Text(
-      t,
+      title,
       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
     ),
   );
@@ -311,10 +145,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final pp = context.watch<ProfileProvider>();
-    final email = supabase.auth.currentUser?.email ?? '';
+    final t = context.watch<SettingsProvider>().t;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Profil')),
+      appBar: AppBar(title: Text(t('edit.title'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -357,22 +191,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           Center(
             child: TextButton(
               onPressed: _uploading ? null : _photoMenu,
-              child: const Text('Ganti foto profil'),
+              child: Text(t('edit.changePhoto')),
             ),
           ),
-          _section('Profil'),
+          _section(t('edit.profileSection')),
           AppCard(
             child: Column(
               children: [
                 TextField(
                   controller: _username,
-                  decoration: const InputDecoration(labelText: 'Username'),
+                  decoration: InputDecoration(labelText: t('edit.username')),
                 ),
                 TextField(
                   controller: _bio,
                   maxLines: 3,
                   maxLength: 150,
-                  decoration: const InputDecoration(labelText: 'Bio'),
+                  decoration: InputDecoration(labelText: t('edit.bio')),
                 ),
               ],
             ),
@@ -388,41 +222,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Simpan'),
+                  : Text(t('common.save')),
             ),
           ),
-          _section('Akun'),
+          _section(t('edit.interestsSection')),
           AppCard(
-            padding: EdgeInsets.zero,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ListTile(
-                  leading: const Icon(Icons.email_outlined),
-                  title: const Text('Email'),
-                  subtitle: Text(email),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _changeEmail,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: const Text('Ganti password'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _changePassword,
+                if (pp.interests.isEmpty)
+                  Text(t('edit.interestsEmpty'))
+                else
+                  InterestTags(tags: pp.interests),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const InterestPickerScreen(),
+                    ),
+                  ),
+                  icon: Icon(
+                    pp.interests.isEmpty ? Icons.add : Icons.edit_outlined,
+                    size: 18,
+                  ),
+                  label: Text(
+                    pp.interests.isEmpty
+                        ? t('edit.interestsAdd')
+                        : t('edit.interestsChange'),
+                  ),
                 ),
               ],
-            ),
-          ),
-          _section('Zona berbahaya'),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Icons.delete_forever, color: Colors.red),
-              title: const Text(
-                'Hapus akun',
-                style: TextStyle(color: Colors.red),
-              ),
-              onTap: _deleteAccount,
             ),
           ),
         ],

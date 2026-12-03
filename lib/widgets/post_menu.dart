@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config.dart';
 import '../models/post.dart';
 import '../providers/post_provider.dart';
+import 'confirm_dialog.dart';
 
 enum _PostAction { edit, delete, report }
 
@@ -32,7 +33,11 @@ class PostMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final uid = supabase.auth.currentUser?.id;
     final isMine = post.userId == uid;
-    final isModerator = !isMine && uid != null && post.communityOwnerId == uid;
+    // pemilik komunitas atau moderator boleh menghapus postingan orang lain
+    final isStaff =
+        !isMine &&
+        uid != null &&
+        (post.communityOwnerId == uid || post.viewerIsModerator);
 
     return PopupMenuButton<_PostAction>(
       icon: const Icon(Icons.more_horiz),
@@ -50,7 +55,7 @@ class PostMenu extends StatelessWidget {
       itemBuilder: (_) => [
         if (isMine)
           const PopupMenuItem(value: _PostAction.edit, child: Text('Edit')),
-        if (isMine || isModerator)
+        if (isMine || isStaff)
           PopupMenuItem(
             value: _PostAction.delete,
             child: Text(isMine ? 'Hapus' : 'Hapus (moderator)'),
@@ -107,26 +112,13 @@ class PostMenu extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final provider = context.read<PostProvider>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus postingan?'),
-        content: const Text(
-          'Postingan beserta komentarnya akan dihapus permanen.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus postingan?',
+      message: 'Postingan beserta komentarnya akan dihapus permanen.',
+      confirmLabel: 'Hapus',
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await provider.deletePost(post);
       onChanged?.call();
