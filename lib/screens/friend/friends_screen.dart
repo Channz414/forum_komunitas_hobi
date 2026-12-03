@@ -3,18 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/interests.dart';
 import '../../models/friendship.dart';
 import '../../providers/friend_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/friend_button.dart';
+import '../../widgets/interest_search.dart';
 import '../../widgets/interest_tags.dart';
 import '../../widgets/user_avatar.dart';
 import '../profile/user_profile_screen.dart';
 
-enum _Tab { discover, friends, incoming, outgoing }
+enum _Tab { friends, incoming, outgoing }
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -23,119 +23,95 @@ class FriendsScreen extends StatefulWidget {
 }
 
 class _FriendsScreenState extends State<FriendsScreen> {
-  _Tab _tab = _Tab.discover;
+  _Tab _tab = _Tab.friends;
 
-  // pencarian berdasarkan username
-  final _search = TextEditingController();
+  final _text = TextEditingController();
   Timer? _debounce;
+  String _query = '';
+  Set<String> _interests = {};
   List<UserLite> _results = [];
   bool _searching = false;
-  String _query = '';
+  int _token = 0; // untuk mengabaikan hasil pencarian yang sudah usang
 
-  // pencarian berdasarkan ketertarikan
-  Set<String> _filter = {};
-  List<UserLite> _discover = [];
-  bool _discovering = false;
-  int _discoverToken = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    // filter awal = ketertarikan saya sendiri
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _setFilter(context.read<ProfileProvider>().interests.toSet());
-    });
-  }
+  // mode pencarian aktif kalau ada teks atau ada ketertarikan terpilih
+  bool get _isSearching => _query.isNotEmpty || _interests.isNotEmpty;
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _search.dispose();
+    _text.dispose();
     super.dispose();
   }
 
-  // ---------- ketertarikan ----------
-  void _setFilter(Set<String> f) {
-    setState(() => _filter = f);
-    _loadDiscover();
+  // teks: ditunda 400 ms setelah user berhenti mengetik,
+  // supaya tidak mengirim request di setiap huruf
+  void _onTextChanged(String v) {
+    setState(() => _query = v.trim());
+    _scheduleSearch();
   }
 
-  void _toggleInterest(String name) {
-    final next = {..._filter};
-    if (!next.remove(name)) next.add(name);
-    _setFilter(next);
-  }
-
-  Future<void> _loadDiscover() async {
-    final token = ++_discoverToken; // untuk mengabaikan hasil yang sudah usang
-    if (_filter.isEmpty) {
+  void _scheduleSearch({bool immediate = false}) {
+    _debounce?.cancel();
+    if (!_isSearching) {
+      _token++; // batalkan pencarian yang masih berjalan
       setState(() {
-        _discover = [];
-        _discovering = false;
+        _results = [];
+        _searching = false;
       });
       return;
     }
-    setState(() => _discovering = true);
-    try {
-      final r = await context.read<FriendProvider>().searchByInterests(
-        _filter.toList(),
-      );
-      if (!mounted || token != _discoverToken) return;
-      setState(() {
-        _discover = r;
-        _discovering = false;
-      });
-    } catch (_) {
-      if (mounted && token == _discoverToken) {
-        setState(() => _discovering = false);
-      }
+    if (immediate) {
+      _run();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 400), _run);
     }
   }
 
-  // yang paling banyak kesamaannya di atas, teman yang sudah diterima disembunyikan
-  List<UserLite> _discoverList(FriendProvider fp) {
-    final list = _discover
-        .where((u) => fp.relationWith(u.id)?.isAccepted != true)
-        .toList();
-    int score(UserLite u) => u.interests.where(_filter.contains).length;
-    list.sort((a, b) {
-      final d = score(b) - score(a);
-      return d != 0
-          ? d
-          : a.username.toLowerCase().compareTo(b.username.toLowerCase());
-    });
-    return list;
+  Future<void> _run() async {
+    if (!mounted) return;
+    final token = ++_token;
+    final q = _query;
+    final interests = _interests.toList();
+    setState(() => _searching = true);
+    try {
+      final r = await context.read<FriendProvider>().searchUsers(
+        query: q,
+        interests: interests,
+      );
+      if (!mounted || token != _token) return;
+      // yang paling banyak kesamaan ketertarikannya di atas
+      final list = [...r];
+      int score(UserLite u) => u.interests.where(_interests.contains).length;
+      list.sort((a, b) {
+        final d = score(b) - score(a);
+        return d != 0
+            ? d
+            : a.username.toLowerCase().compareTo(b.username.toLowerCase());
+      });
+      setState(() {
+        _results = list;
+        _searching = false;
+      });
+    } catch (_) {
+      if (mounted && token == _token) setState(() => _searching = false);
+    }
   }
 
-  // ---------- username ----------
-  // pencarian ditunda 400 ms setelah user berhenti mengetik,
-  // supaya tidak mengirim request di setiap huruf
-  void _onChanged(String v) {
-    _debounce?.cancel();
-    final q = v.trim();
-    setState(() {
-      _query = q;
-      if (q.isEmpty) {
-        _results = [];
-        _searching = false;
-      }
-    });
-    if (q.isEmpty) return;
-    _debounce = Timer(const Duration(milliseconds: 400), () async {
-      if (!mounted) return;
-      setState(() => _searching = true);
-      try {
-        final r = await context.read<FriendProvider>().searchUsers(q);
-        if (!mounted || _query != q) return;
-        setState(() {
-          _results = r;
-          _searching = false;
-        });
-      } catch (_) {
-        if (mounted) setState(() => _searching = false);
-      }
-    });
+  Future<void> _openFilter() async {
+    final mine = context.read<ProfileProvider>().interests.toSet();
+    final r = await showInterestFilterSheet(
+      context,
+      initial: _interests,
+      mine: mine,
+    );
+    if (r == null || !mounted) return;
+    setState(() => _interests = r);
+    _scheduleSearch(immediate: true);
+  }
+
+  void _removeInterest(String name) {
+    setState(() => _interests = ({..._interests}..remove(name)));
+    _scheduleSearch(immediate: true);
   }
 
   Widget _row(
@@ -196,16 +172,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final profile = context.watch<ProfileProvider>();
     final name = profile.username.isEmpty ? 'U' : profile.username;
     final mine = profile.interests.toSet();
-    final filterIsMine =
-        mine.isNotEmpty &&
-        _filter.length == mine.length &&
-        _filter.containsAll(mine);
 
     final List<Widget> rows;
     final String emptyText;
     final bool busy;
 
-    if (_query.isNotEmpty) {
+    if (_isSearching) {
+      // tagar yang cocok disorot: sesuai filter, atau sesuai ketertarikan saya
+      final highlight = _interests.isNotEmpty ? _interests : mine;
       rows = [
         for (final u in _results)
           _row(
@@ -214,32 +188,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
             username: u.username,
             avatar: u.avatarUrl,
             interests: u.interests,
-            highlight: mine,
+            highlight: highlight,
           ),
       ];
       emptyText = 'Pengguna tidak ditemukan';
       busy = _searching;
-    } else if (_tab == _Tab.discover) {
-      rows = [
-        for (final u in _discoverList(fp))
-          _row(
-            context,
-            id: u.id,
-            username: u.username,
-            avatar: u.avatarUrl,
-            interests: u.interests,
-            highlight: _filter,
-          ),
-      ];
-      emptyText = _filter.isEmpty
-          ? 'Pilih ketertarikan di atas untuk mencari teman'
-          : 'Belum ada pengguna lain dengan ketertarikan ini';
-      busy = _discovering;
     } else {
       final list = switch (_tab) {
         _Tab.friends => fp.friends,
         _Tab.incoming => fp.incoming,
-        _ => fp.outgoing,
+        _Tab.outgoing => fp.outgoing,
       };
       rows = [
         for (final f in list)
@@ -251,10 +209,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
       ];
       emptyText = switch (_tab) {
-        _Tab.friends =>
-          'Belum punya teman.\nCoba tab Temukan untuk cari teman sehobi.',
+        _Tab.friends => 'Belum punya teman.\nCari lewat kolom di atas, atau pakai tombol filter untuk menemukan teman sehobi.',
         _Tab.incoming => 'Tidak ada permintaan pertemanan masuk',
-        _ => 'Tidak ada permintaan yang sedang menunggu',
+        _Tab.outgoing => 'Tidak ada permintaan yang sedang menunggu',
       };
       busy = fp.loading && fp.all.isEmpty;
     }
@@ -278,34 +235,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: TextField(
-              controller: _search,
-              onChanged: _onChanged,
-              decoration: InputDecoration(
-                hintText: 'Cari pengguna berdasarkan username',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: EdgeInsets.zero,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+            child: InterestSearchBar(
+              controller: _text,
+              selected: _interests,
+              onChanged: _onTextChanged,
+              onRemove: _removeInterest,
+              onFilter: _openFilter,
             ),
           ),
-          if (_query.isEmpty) ...[
+          // tab hanya tampil saat tidak sedang mencari
+          if (!_isSearching)
             SizedBox(
               height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  AppChip(
-                    label: 'Temukan',
-                    selected: _tab == _Tab.discover,
-                    onTap: () => setState(() => _tab = _Tab.discover),
-                  ),
                   AppChip(
                     label: 'Teman (${fp.friends.length})',
                     selected: _tab == _Tab.friends,
@@ -324,34 +269,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ],
               ),
             ),
-            // filter ketertarikan, hanya di tab Temukan
-            if (_tab == _Tab.discover)
-              SizedBox(
-                height: 48,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    AppChip(
-                      label: 'Ketertarikanku',
-                      selected: filterIsMine,
-                      onTap: () => _setFilter(mine),
-                    ),
-                    for (final i in kInterests)
-                      AppChip(
-                        label: '${i.emoji} ${i.name}',
-                        selected: _filter.contains(i.name),
-                        onTap: () => _toggleInterest(i.name),
-                      ),
-                  ],
-                ),
-              ),
-          ],
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
                 await fp.fetch();
-                if (_tab == _Tab.discover) await _loadDiscover();
+                if (_isSearching) await _run();
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -362,9 +284,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       padding: EdgeInsets.all(40),
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (_query.isEmpty &&
-                      _tab != _Tab.discover &&
-                      fp.error != null)
+                  else if (!_isSearching && fp.error != null)
                     Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text('Gagal memuat: ${fp.error}'),
@@ -377,11 +297,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ),
                     )
                   else ...[
-                    if (_query.isEmpty && _tab == _Tab.discover)
+                    if (_isSearching)
                       Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 10),
                         child: Text(
-                          '${rows.length} pengguna cocok',
+                          '${rows.length} pengguna ditemukan',
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),

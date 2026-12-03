@@ -27,7 +27,9 @@ class _MembersScreenState extends State<MembersScreen> {
 
   Future<void> _reload() async {
     final f = context.read<CommunityDetailProvider>().fetchMembers();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}

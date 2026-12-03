@@ -13,6 +13,12 @@ class CommentProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
+  // komentar utama dan balasannya (balasan hanya satu tingkat, seperti IG)
+  List<Comment> get topLevel =>
+      comments.where((c) => c.parentId == null).toList();
+  List<Comment> repliesOf(String id) =>
+      comments.where((c) => c.parentId == id).toList();
+
   Future<void> fetch() async {
     loading = true;
     error = null;
@@ -44,7 +50,7 @@ class CommentProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> add(String content, {XFile? image}) async {
+  Future<void> add(String content, {XFile? image, String? parentId}) async {
     final uid = supabase.auth.currentUser!.id;
     String? url;
     if (image != null) {
@@ -67,13 +73,17 @@ class CommentProvider extends ChangeNotifier {
       'user_id': uid,
       'content': content, // boleh kosong kalau komentarnya hanya gambar
       'image_url': url,
+      'parent_id': parentId,
     });
     await fetch();
   }
 
-  Future<void> remove(Comment c) async {
+  // mengembalikan jumlah komentar yang hilang (komentar ini + balasannya)
+  Future<int> remove(Comment c) async {
     await supabase.from('comments').delete().eq('id', c.id);
-    comments.remove(c);
+    final before = comments.length;
+    comments.removeWhere((x) => x.id == c.id || x.parentId == c.id);
     notifyListeners();
+    return before - comments.length;
   }
 }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/config.dart';
+import '../../core/theme.dart';
 import '../../models/comment.dart';
 import '../../models/post.dart';
 import '../../providers/comment_provider.dart';
@@ -48,6 +49,8 @@ class _PostDetailViewState extends State<_PostDetailView> {
   Uint8List? _bytes;
   bool _sending = false;
   bool _showEmoji = false;
+  Comment? _replyingTo; // komentar yang sedang dibalas
+  final Set<String> _expanded = {}; // id komentar utama yang balasannya dibuka
 
   @override
   void dispose() {
@@ -100,12 +103,45 @@ class _PostDetailViewState extends State<_PostDetailView> {
     );
   }
 
+  String _mention(Comment c) => '@${c.username} ';
+
+  void _startReply(Comment c) {
+    final mention = _mention(c);
+    setState(() {
+      _replyingTo = c;
+      _showEmoji = false;
+    });
+    _text.value = TextEditingValue(
+      text: mention,
+      selection: TextSelection.collapsed(offset: mention.length),
+    );
+    _focus.requestFocus();
+  }
+
+  void _cancelReply() {
+    final c = _replyingTo;
+    if (c == null) return;
+    // hapus teks hanya kalau isinya cuma @mention otomatis
+    if (_text.text.trim() == _mention(c).trim()) _text.clear();
+    setState(() => _replyingTo = null);
+  }
+
   Future<void> _send() async {
     final content = _text.text.trim();
     if ((content.isEmpty && _image == null) || _sending) return;
+    // balasan yang isinya cuma @mention otomatis dianggap kosong
+    final rt = _replyingTo;
+    if (rt != null && content == _mention(rt).trim() && _image == null) return;
     setState(() => _sending = true);
+    // balasan selalu menempel ke komentar utama (balas balasan = tetap satu tingkat)
+    final target = _replyingTo;
+    final parentId = target == null ? null : (target.parentId ?? target.id);
     try {
-      await context.read<CommentProvider>().add(content, image: _image);
+      await context.read<CommentProvider>().add(
+        content,
+        image: _image,
+        parentId: parentId,
+      );
       if (!mounted) return;
       context.read<PostProvider>().bumpCommentCount(widget.post, 1);
       _text.clear();
@@ -113,6 +149,8 @@ class _PostDetailViewState extends State<_PostDetailView> {
         _image = null;
         _bytes = null;
         _showEmoji = false;
+        _replyingTo = null;
+        if (parentId != null) _expanded.add(parentId);
       });
     } catch (e) {
       if (mounted) _snack('Gagal mengirim komentar: $e');
@@ -121,20 +159,69 @@ class _PostDetailViewState extends State<_PostDetailView> {
   }
 
   Future<void> _delete(Comment c) async {
+    final hasReplies = context
+        .read<CommentProvider>()
+        .repliesOf(c.id)
+        .isNotEmpty;
     final ok = await confirmDialog(
       context,
       title: 'Hapus komentar?',
-      message: 'Komentar ini akan dihapus permanen.',
+      message: hasReplies
+          ? 'Komentar ini beserta semua balasannya akan dihapus permanen.'
+          : 'Komentar ini akan dihapus permanen.',
       confirmLabel: 'Hapus',
     );
     if (!ok || !mounted) return;
     try {
-      await context.read<CommentProvider>().remove(c);
+      final removed = await context.read<CommentProvider>().remove(c);
       if (!mounted) return;
-      context.read<PostProvider>().bumpCommentCount(widget.post, -1);
+      if (_replyingTo?.id == c.id || _replyingTo?.parentId == c.id) {
+        _replyingTo = null;
+      }
+      context.read<PostProvider>().bumpCommentCount(widget.post, -removed);
     } catch (e) {
       if (mounted) _snack('Gagal menghapus komentar: $e');
     }
+  }
+
+  // balasan satu komentar utama: tombol "Lihat N balasan" atau daftar balasan
+  List<Widget> _buildReplies(CommentProvider cp, Comment parent, String? uid) {
+    final replies = cp.repliesOf(parent.id);
+    if (replies.isEmpty) return const [];
+    final open = _expanded.contains(parent.id);
+    return [
+      Padding(
+        padding: const EdgeInsets.only(left: 36, bottom: 6),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: AppColors.ink,
+            ),
+            onPressed: () => setState(() {
+              open ? _expanded.remove(parent.id) : _expanded.add(parent.id);
+            }),
+            child: Text(
+              open ? 'Sembunyikan balasan' : 'Lihat ${replies.length} balasan',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+        ),
+      ),
+      if (open)
+        for (final r in replies)
+          Padding(
+            padding: const EdgeInsets.only(left: 36),
+            child: _CommentTile(
+              comment: r,
+              isMine: r.userId == uid,
+              isReply: true,
+              onReply: () => _startReply(r),
+              onDelete: () => _delete(r),
+            ),
+          ),
+    ];
   }
 
   @override
@@ -178,12 +265,15 @@ class _PostDetailViewState extends State<_PostDetailView> {
                       child: Center(child: Text('Belum ada komentar')),
                     )
                   else
-                    for (final c in cp.comments)
+                    for (final c in cp.topLevel) ...[
                       _CommentTile(
                         comment: c,
                         isMine: c.userId == uid,
+                        onReply: () => _startReply(c),
                         onDelete: () => _delete(c),
                       ),
+                      ..._buildReplies(cp, c, uid),
+                    ],
                 ],
               ),
             ),
@@ -198,6 +288,31 @@ class _PostDetailViewState extends State<_PostDetailView> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_replyingTo != null)
+                    Container(
+                      width: double.infinity,
+                      color: AppColors.chip,
+                      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Membalas ${_replyingTo!.username}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Batal membalas',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: _cancelReply,
+                          ),
+                        ],
+                      ),
+                    ),
                   // pratinjau gambar/GIF yang akan dikirim
                   if (_bytes != null)
                     Padding(
@@ -265,8 +380,10 @@ class _PostDetailViewState extends State<_PostDetailView> {
                                 setState(() => _showEmoji = false);
                               }
                             },
-                            decoration: const InputDecoration(
-                              hintText: 'Tulis komentar...',
+                            decoration: InputDecoration(
+                              hintText: _replyingTo == null
+                                  ? 'Tulis komentar...'
+                                  : 'Tulis balasan...',
                               border: InputBorder.none,
                             ),
                           ),
@@ -300,12 +417,37 @@ class _PostDetailViewState extends State<_PostDetailView> {
 class _CommentTile extends StatelessWidget {
   final Comment comment;
   final bool isMine;
+  final bool isReply;
+  final VoidCallback onReply;
   final VoidCallback onDelete;
   const _CommentTile({
     required this.comment,
     required this.isMine,
+    this.isReply = false,
+    required this.onReply,
     required this.onDelete,
   });
+
+  // "@username" di awal balasan ditebalkan dan diberi warna aksen
+  Widget _content() {
+    final text = comment.content;
+    final m = RegExp(r'^@\S+').firstMatch(text);
+    if (m == null) return Text(text);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: m.group(0),
+            style: const TextStyle(
+              color: AppColors.accent,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(text: text.substring(m.end)),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +464,7 @@ class _CommentTile extends StatelessWidget {
             child: UserAvatar(
               name: comment.username,
               imageUrl: comment.avatarUrl,
-              radius: 18,
+              radius: isReply ? 14 : 18,
             ),
           ),
           const SizedBox(width: 10),
@@ -344,7 +486,7 @@ class _CommentTile extends StatelessWidget {
                 ),
                 if (comment.content.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(comment.content),
+                  _content(),
                 ],
                 if (img != null && img.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -379,6 +521,21 @@ class _CommentTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: 4),
+                InkWell(
+                  onTap: onReply,
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      'Balas',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

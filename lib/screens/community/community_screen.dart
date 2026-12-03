@@ -10,6 +10,7 @@ import '../../widgets/community_card.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/user_avatar.dart';
 import 'community_detail_screen.dart';
+import 'create_community_screen.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -19,9 +20,6 @@ class CommunityScreen extends StatefulWidget {
 
 class _CommunityScreenState extends State<CommunityScreen> {
   String _query = '';
-
-  void _snack(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _toggle(Community c) async {
     // keluar butuh konfirmasi, gabung langsung
@@ -49,53 +47,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
     ),
   );
 
-  Future<void> _showCreate() async {
-    final name = TextEditingController();
-    final desc = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Buat Komunitas'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Nama komunitas'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: desc,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Deskripsi (opsional)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Buat'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    if (!mounted) return;
-    try {
-      await context.read<CommunityProvider>().create(
-        name.text.trim(),
-        desc.text.trim(),
-      );
-    } catch (e) {
-      if (mounted) _snack('Gagal membuat komunitas: $e');
-    }
-  }
+  void _create() => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => const CreateCommunityScreen()),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +110,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ),
             ),
             InkWell(
-              onTap: _showCreate,
+              onTap: _create,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
