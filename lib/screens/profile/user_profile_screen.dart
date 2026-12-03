@@ -3,11 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/config.dart';
 import '../../core/format.dart';
-import '../../core/theme.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/user_profile_provider.dart';
-import '../../widgets/friend_button.dart';
+import '../../widgets/friend_icon_button.dart';
 import '../../widgets/interest_tags.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/user_avatar.dart';
@@ -49,7 +48,14 @@ class _UserProfileView extends StatelessWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          // ikon pertemanan di pojok kanan header (tidak untuk profil sendiri)
+          if (!isMe && up.username.isNotEmpty)
+            FriendIconButton(userId: userId, username: up.username),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: up.fetch,
         child: ListView(
@@ -158,31 +164,6 @@ class _UserProfileView extends StatelessWidget {
                     ),
                   ),
                 ),
-              // tombol pertemanan, tidak muncul di profil sendiri
-              if (!isMe)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Center(
-                    child: FriendButton(userId: userId, username: up.username),
-                  ),
-                ),
-              if (up.communities.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final c in up.communities)
-                      Chip(
-                        label: Text(c),
-                        backgroundColor: AppColors.chip,
-                        side: const BorderSide(color: AppColors.chipBorder),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                  ],
-                ),
-              ],
               const SizedBox(height: 24),
               Text(
                 'Postingan (${up.posts.length})',

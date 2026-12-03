@@ -50,29 +50,23 @@ class FriendProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // cari berdasarkan username
-  Future<List<UserLite>> searchUsers(String q) async {
+  // Satu pencarian untuk dua hal sekaligus:
+  // - query     : username mengandung teks ini (kosong = abaikan)
+  // - interests : punya minimal SATU dari ketertarikan ini (kosong = abaikan)
+  // Kalau keduanya diisi, hasilnya harus memenuhi dua-duanya.
+  Future<List<UserLite>> searchUsers({
+    String query = '',
+    List<String> interests = const [],
+  }) async {
     final uid = supabase.auth.currentUser!.id;
-    final data = await supabase
+    var q = supabase
         .from('profiles')
         .select('id, username, avatar_url, interests')
-        .ilike('username', '%$q%')
-        .neq('id', uid)
-        .limit(20);
-    return data.map<UserLite>((m) => UserLite.fromMap(m)).toList();
-  }
-
-  // cari berdasarkan ketertarikan: user yang punya minimal SATU dari
-  // ketertarikan yang dipilih (operator overlap array di PostgreSQL).
-  // Pengurutan berdasarkan jumlah kesamaan dilakukan di layar.
-  Future<List<UserLite>> searchByInterests(List<String> interests) async {
-    final uid = supabase.auth.currentUser!.id;
-    final data = await supabase
-        .from('profiles')
-        .select('id, username, avatar_url, interests')
-        .overlaps('interests', interests)
-        .neq('id', uid)
-        .limit(60);
+        .neq('id', uid);
+    // overlaps = operator && (irisan array) di PostgreSQL
+    if (interests.isNotEmpty) q = q.overlaps('interests', interests);
+    if (query.isNotEmpty) q = q.ilike('username', '%$query%');
+    final data = await q.limit(60);
     return data.map<UserLite>((m) => UserLite.fromMap(m)).toList();
   }
 

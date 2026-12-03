@@ -12,7 +12,6 @@ class UserProfileProvider extends ChangeNotifier {
   DateTime? joinedAt;
   int friendCount = 0;
   List<String> interests = [];
-  List<String> communities = [];
   List<Post> posts = [];
   bool loading = false;
   String? error;
@@ -42,14 +41,6 @@ class UserProfileProvider extends ChangeNotifier {
         params: {'target': userId},
       );
       friendCount = (count as num).toInt();
-
-      final mem = await supabase
-          .from('community_members')
-          .select('communities(name)')
-          .eq('user_id', userId);
-      communities = mem
-          .map<String>((m) => m['communities']['name'] as String)
-          .toList();
 
       final data = await supabase
           .from('posts_feed')

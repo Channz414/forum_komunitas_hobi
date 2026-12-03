@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config.dart';
 import '../models/community.dart';
@@ -50,22 +52,63 @@ class CommunityProvider extends ChangeNotifier {
     }
   }
 
-  // pembuat = pemilik (created_by) sekaligus anggota pertama
-  Future<void> create(String name, String description) async {
+  String? _nullIfEmpty(String? s) =>
+      (s == null || s.trim().isEmpty) ? null : s.trim();
+
+  // pembuat = pemilik (created_by) sekaligus anggota pertama.
+  // Mengembalikan ID komunitas baru.
+  Future<String> create({
+    required String name,
+    String? description,
+    String? about,
+    String? rules,
+    XFile? image,
+  }) async {
     final uid = supabase.auth.currentUser!.id;
+
+    String? imageUrl;
+    if (image != null) {
+      final ext = image.name.contains('.')
+          ? image.name.split('.').last.toLowerCase()
+          : 'jpg';
+      final path =
+          '$uid/communities/${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await supabase.storage
+          .from('post-images')
+          .uploadBinary(
+            path,
+            await image.readAsBytes(),
+            fileOptions: FileOptions(contentType: image.mimeType),
+          );
+      imageUrl = supabase.storage.from('post-images').getPublicUrl(path);
+    }
+
     final row = await supabase
         .from('communities')
         .insert({
           'name': name,
-          'description': description.isEmpty ? null : description,
+          'description': _nullIfEmpty(description),
+          'about': _nullIfEmpty(about),
+          'rules': _nullIfEmpty(rules),
+          'image_url': imageUrl,
           'created_by': uid,
         })
         .select('id')
         .single();
-    await supabase.from('community_members').insert({
-      'community_id': row['id'],
-      'user_id': uid,
-    });
+    final id = row['id'] as String;
+
+    try {
+      await supabase.from('community_members').insert({
+        'community_id': id,
+        'user_id': uid,
+      });
+    } catch (e) {
+      // supaya tidak ada komunitas "yatim" tanpa anggota pertama
+      await supabase.from('communities').delete().eq('id', id);
+      rethrow;
+    }
+
     await fetch();
+    return id;
   }
 }
