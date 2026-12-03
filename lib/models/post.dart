@@ -2,6 +2,7 @@ class Post {
   final String id, userId, username, communityId, communityName;
   final String? imageUrl, avatarUrl, communityOwnerId;
   final DateTime createdAt;
+  final bool viewerIsModerator; // penonton adalah moderator komunitas ini
   String content;
   DateTime? editedAt;
   int likeCount;
@@ -18,6 +19,7 @@ class Post {
     this.imageUrl,
     this.avatarUrl,
     this.communityOwnerId,
+    this.viewerIsModerator = false,
     required this.createdAt,
     this.editedAt,
     required this.likeCount,
@@ -35,6 +37,7 @@ class Post {
     imageUrl: m['image_url'],
     avatarUrl: m['avatar_url'],
     communityOwnerId: m['community_owner_id'],
+    viewerIsModerator: (m['viewer_is_moderator'] as bool?) ?? false,
     createdAt: DateTime.parse(m['created_at']).toLocal(),
     editedAt: m['edited_at'] == null
         ? null

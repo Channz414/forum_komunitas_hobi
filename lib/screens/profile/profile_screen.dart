@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/config.dart';
 import '../../providers/friend_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../widgets/hover_action_button.dart';
 import '../../widgets/interest_tags.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/user_avatar.dart';
 import '../friend/friend_list_screen.dart';
-import '../onboarding/interest_picker_screen.dart';
+import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -18,124 +19,114 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pp = context.watch<ProfileProvider>();
+    final t = context.watch<SettingsProvider>().t;
     final friendCount = context.watch<FriendProvider>().friends.length;
     context.watch<PostProvider>(); // supaya like di kartu langsung ter-update
     final shownName = pp.username.isEmpty ? 'U' : pp.username;
+
+    void open(Widget screen) =>
+        Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: pp.fetch,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            Center(
-              child: UserAvatar(
-                name: shownName,
-                imageUrl: pp.avatarUrl,
-                radius: 44,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Center(
-              child: Text(
-                pp.username,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            Center(child: Text(pp.email)),
-            if (pp.bio != null && pp.bio!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Center(
-                  child: Text(pp.bio!, textAlign: TextAlign.center),
-                ),
-              ),
-            // tagar ketertarikan
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(
-                children: [
-                  if (pp.interests.isNotEmpty)
-                    InterestTags(
-                      tags: pp.interests,
-                      alignment: WrapAlignment.center,
-                    ),
-                  TextButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const InterestPickerScreen(),
-                      ),
-                    ),
-                    icon: Icon(
-                      pp.interests.isEmpty ? Icons.add : Icons.edit_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      pp.interests.isEmpty
-                          ? 'Tambahkan ketertarikan'
-                          : 'Ubah ketertarikan',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // ketuk jumlah teman -> daftar teman (hanya terlihat oleh sendiri)
-            Center(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const FriendListScreen()),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+            Stack(
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: Column(
                     children: [
-                      Text(
-                        '$friendCount Teman',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      const SizedBox(height: 8),
+                      UserAvatar(
+                        name: shownName,
+                        imageUrl: pp.avatarUrl,
+                        radius: 44,
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right, size: 18),
+                      const SizedBox(height: 12),
+                      Text(
+                        pp.username,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(pp.email),
+                      if (pp.bio != null && pp.bio!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(pp.bio!, textAlign: TextAlign.center),
+                        ),
+                      // tagar ketertarikan (diubah lewat Edit profil)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: pp.interests.isNotEmpty
+                            ? InterestTags(
+                                tags: pp.interests,
+                                alignment: WrapAlignment.center,
+                              )
+                            : TextButton(
+                                onPressed: () =>
+                                    open(const EditProfileScreen()),
+                                child: Text(t('profile.interestsHint')),
+                              ),
+                      ),
+                      // ketuk jumlah teman -> daftar teman (hanya terlihat oleh sendiri)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => open(const FriendListScreen()),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                t('profile.friendCount', {'n': '$friendCount'}),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.chevron_right, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const EditProfileScreen(),
-                    ),
+                // pojok kanan atas: Pengaturan, dan Edit di bawahnya
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      HoverActionButton(
+                        icon: Icons.settings_outlined,
+                        label: t('profile.settings'),
+                        onTap: () => open(const SettingsScreen()),
+                      ),
+                      const SizedBox(height: 8),
+                      HoverActionButton(
+                        icon: Icons.edit_outlined,
+                        label: t('profile.edit'),
+                        onTap: () => open(const EditProfileScreen()),
+                      ),
+                    ],
                   ),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Edit profil'),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: () => supabase.auth.signOut(),
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('Keluar'),
                 ),
               ],
             ),
             const SizedBox(height: 24),
             Text(
-              'Postingan saya (${pp.posts.length})',
+              t('profile.myPosts', {'n': '${pp.posts.length}'}),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
@@ -145,11 +136,11 @@ class ProfileScreen extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (pp.error != null)
-              Text('Gagal memuat: ${pp.error}')
+              Text(t('profile.loadFailed', {'e': '${pp.error}'}))
             else if (pp.posts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('Belum ada postingan')),
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(child: Text(t('profile.noPosts'))),
               )
             else
               for (final p in pp.posts) PostCard(post: p, onChanged: pp.fetch),
