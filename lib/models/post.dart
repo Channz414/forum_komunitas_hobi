@@ -1,9 +1,10 @@
 class Post {
   final String id, userId, username, communityId, communityName;
-  final String? imageUrl, avatarUrl, communityOwnerId;
+  final String? avatarUrl, communityOwnerId;
   final DateTime createdAt;
   final bool viewerIsModerator; // penonton adalah moderator komunitas ini
   String content;
+  String? imageUrl;
   DateTime? editedAt;
   int likeCount;
   int commentCount;

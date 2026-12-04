@@ -39,6 +39,7 @@ class PostProvider extends ChangeNotifier {
     fetch();
   }
 
+  // optimistic update: UI langsung berubah, rollback kalau request gagal
   Future<void> toggleLike(Post p) async {
     final uid = supabase.auth.currentUser!.id;
     final wasLiked = p.likedByMe;
@@ -66,6 +67,9 @@ class PostProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _ext(String name) =>
+      name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
+
   Future<void> createPost({
     required String communityId,
     required String content,
@@ -74,8 +78,8 @@ class PostProvider extends ChangeNotifier {
     final uid = supabase.auth.currentUser!.id;
     String? url;
     if (image != null) {
-      final ext = image.name.split('.').last;
-      final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final path =
+          '$uid/${DateTime.now().millisecondsSinceEpoch}.${_ext(image.name)}';
       await supabase.storage
           .from('post-images')
           .uploadBinary(
@@ -94,22 +98,49 @@ class PostProvider extends ChangeNotifier {
     await fetch();
   }
 
-  Future<void> updatePost(Post p, String content) async {
+  // newImage != null  -> foto diganti
+  // removeImage true  -> foto dihapus
+  // keduanya kosong   -> foto lama dibiarkan
+  Future<void> updatePost(
+    Post p, {
+    required String content,
+    XFile? newImage,
+    bool removeImage = false,
+  }) async {
+    final uid = supabase.auth.currentUser!.id;
+    String? url = p.imageUrl;
+    if (newImage != null) {
+      final path =
+          '$uid/${DateTime.now().millisecondsSinceEpoch}.${_ext(newImage.name)}';
+      await supabase.storage
+          .from('post-images')
+          .uploadBinary(
+            path,
+            await newImage.readAsBytes(),
+            fileOptions: FileOptions(contentType: newImage.mimeType),
+          );
+      url = supabase.storage.from('post-images').getPublicUrl(path);
+    } else if (removeImage) {
+      url = null;
+    }
+
     final now = DateTime.now();
+    // .select('id') + cek kosong: RLS yang menolak tidak melempar error
     final res = await supabase
         .from('posts')
         .update({
           'content': content,
+          'image_url': url,
           'edited_at': now.toUtc().toIso8601String(),
         })
         .eq('id', p.id)
         .select('id');
     if (res.isEmpty) throw 'Tidak punya izin untuk mengedit postingan ini';
-    p.content = content;
-    p.editedAt = now;
 
-    for (final x in posts.where((x) => x.id == p.id)) {
+    // sinkronkan objek yang dipegang layar lain (feed Home, dll.)
+    for (final x in [p, ...posts.where((x) => x.id == p.id)]) {
       x.content = content;
+      x.imageUrl = url;
       x.editedAt = now;
     }
     notifyListeners();

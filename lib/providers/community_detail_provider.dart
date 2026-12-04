@@ -166,6 +166,7 @@ class CommunityDetailProvider extends ChangeNotifier {
     String? description,
     String? about,
     String? rules,
+    List<String>? tags,
     XFile? image,
   }) async {
     String? url;
@@ -190,6 +191,7 @@ class CommunityDetailProvider extends ChangeNotifier {
           'description': _nullIfEmpty(description),
           'about': _nullIfEmpty(about),
           'rules': _nullIfEmpty(rules),
+          if (tags != null) 'tags': tags,
           if (url != null) 'image_url': url,
         })
         .eq('id', communityId)

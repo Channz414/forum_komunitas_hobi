@@ -355,7 +355,7 @@ class _LoginScreenState extends State<LoginScreen>
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
           child: Text(
-            _register ? t('auth.joinTitle') : t('auth.welcomeBack'),
+            _register ? t('Ayo bergabung!') : t('Welcome Back!'),
             key: ValueKey(_register),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),

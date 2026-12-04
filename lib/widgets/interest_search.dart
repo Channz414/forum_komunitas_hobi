@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../core/interests.dart';
 import '../core/theme.dart';
 
-/// Kolom pencarian: ketertarikan terpilih tampil sebagai chip di dalamnya,
+/// Kolom pencarian: ketertarikan/tag terpilih tampil sebagai chip di dalamnya,
 /// diikuti kolom teks, dan tombol filter di kanan.
 class InterestSearchBar extends StatelessWidget {
   final TextEditingController controller;
   final Set<String> selected;
   final String hint;
+  final String filterTooltip;
   final ValueChanged<String> onChanged;
   final ValueChanged<String> onRemove;
   final VoidCallback onFilter;
@@ -21,6 +22,7 @@ class InterestSearchBar extends StatelessWidget {
     required this.onRemove,
     required this.onFilter,
     this.hint = 'Cari username atau ketertarikan',
+    this.filterTooltip = 'Filter ketertarikan',
   });
 
   @override
@@ -74,7 +76,7 @@ class InterestSearchBar extends StatelessWidget {
             label: Text('${selected.length}'),
             offset: const Offset(-4, 4),
             child: IconButton(
-              tooltip: 'Filter ketertarikan',
+              tooltip: filterTooltip,
               icon: const Icon(Icons.tune),
               onPressed: onFilter,
             ),
@@ -117,24 +119,37 @@ class _SelectedChip extends StatelessWidget {
   }
 }
 
-/// Pop-up pilihan ketertarikan. Mengembalikan pilihan baru, atau null kalau
+/// Pop-up pilihan filter. Mengembalikan pilihan baru, atau null kalau
 /// ditutup tanpa menerapkan.
 Future<Set<String>?> showInterestFilterSheet(
   BuildContext context, {
   required Set<String> initial,
   required Set<String> mine,
+  String title = 'Filter ketertarikan',
+  String subtitle = 'Pilih ketertarikan untuk menemukan teman sehobi',
 }) {
   return showModalBottomSheet<Set<String>>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _FilterSheet(initial: initial, mine: mine),
+    builder: (_) => _FilterSheet(
+      initial: initial,
+      mine: mine,
+      title: title,
+      subtitle: subtitle,
+    ),
   );
 }
 
 class _FilterSheet extends StatefulWidget {
   final Set<String> initial, mine;
-  const _FilterSheet({required this.initial, required this.mine});
+  final String title, subtitle;
+  const _FilterSheet({
+    required this.initial,
+    required this.mine,
+    required this.title,
+    required this.subtitle,
+  });
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
@@ -164,15 +179,12 @@ class _FilterSheetState extends State<_FilterSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Filter ketertarikan',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            Text(
+              widget.title,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Pilih ketertarikan untuk menemukan teman sehobi',
-              style: TextStyle(fontSize: 13),
-            ),
+            Text(widget.subtitle, style: const TextStyle(fontSize: 13)),
             const SizedBox(height: 12),
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxH),

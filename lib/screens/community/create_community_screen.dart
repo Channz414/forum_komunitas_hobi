@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/tag_picker.dart';
 import 'community_detail_screen.dart';
 
 const _maxRules = 10;
@@ -23,6 +24,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   final _desc = TextEditingController();
   final _about = TextEditingController();
   final _rules = TextEditingController();
+  List<String> _tags = [];
   XFile? _image;
   Uint8List? _bytes;
   bool _saving = false;
@@ -90,6 +92,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
         description: _desc.text,
         about: _about.text,
         rules: lines.join('\n'),
+        tags: _tags,
         image: _image,
       );
       // ganti layar ini dengan halaman komunitas barunya,
@@ -164,6 +167,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
           ),
           const SizedBox(height: 16),
           AppCard(
+            child: TagPickerField(
+              tags: _tags,
+              onChanged: (t) => setState(() => _tags = t),
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
             child: TextField(
               controller: _about,
               maxLines: 6,
@@ -201,7 +211,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
             ),
             child: const Text(
               'Anda otomatis menjadi pemilik komunitas ini, dan nantinya bisa '
-              'menambah moderator lewat menu Lihat anggota. Perkenalan dan '
+              'menambah moderator lewat menu Lihat anggota. Tag, perkenalan, dan '
               'aturan bisa diubah kapan saja.',
               style: TextStyle(fontSize: 12),
             ),

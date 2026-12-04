@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config.dart';
 import '../models/post.dart';
 import '../providers/post_provider.dart';
+import '../screens/post/edit_post_screen.dart';
 import 'confirm_dialog.dart';
 
 enum _PostAction { edit, delete, report }
@@ -71,40 +72,15 @@ class PostMenu extends StatelessWidget {
 
   Future<void> _edit(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final provider = context.read<PostProvider>();
-    final c = TextEditingController(text: post.content);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit postingan'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          minLines: 3,
-          maxLines: 6,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => EditPostScreen(post: post)),
     );
-    final text = c.text.trim();
-    if (ok != true || text.isEmpty || text == post.content) return;
-    try {
-      await provider.updatePost(post, text);
+    if (saved == true) {
       onChanged?.call();
       messenger.showSnackBar(
         const SnackBar(content: Text('Postingan diperbarui')),
       );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Gagal mengedit: $e')));
     }
   }
 

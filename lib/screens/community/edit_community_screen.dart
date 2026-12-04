@@ -9,6 +9,7 @@ import '../../providers/community_detail_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/tag_picker.dart';
 
 const _maxRules = 10;
 const _maxRuleLength = 140;
@@ -24,6 +25,7 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
   late final TextEditingController _desc;
   late final TextEditingController _about;
   late final TextEditingController _rules;
+  late List<String> _tags;
   String? _imageUrl;
   XFile? _image;
   Uint8List? _bytes;
@@ -37,6 +39,7 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
     _desc = TextEditingController(text: c.description ?? '');
     _about = TextEditingController(text: c.about ?? '');
     _rules = TextEditingController(text: c.rules ?? '');
+    _tags = [...c.tags];
     _imageUrl = c.imageUrl;
   }
 
@@ -97,6 +100,7 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
         description: _desc.text,
         about: _about.text,
         rules: lines.join('\n'),
+        tags: _tags,
         image: _image,
       );
       cp.fetch();
@@ -161,6 +165,13 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppCard(
+            child: TagPickerField(
+              tags: _tags,
+              onChanged: (t) => setState(() => _tags = t),
             ),
           ),
           const SizedBox(height: 16),

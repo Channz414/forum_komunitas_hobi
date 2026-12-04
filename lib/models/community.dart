@@ -1,6 +1,7 @@
 class Community {
   final String id, name;
   final String? description, about, rules, imageUrl, ownerId, ownerUsername;
+  final List<String> tags;
   int memberCount;
   final int postCount, eventCount;
   bool joined;
@@ -15,6 +16,7 @@ class Community {
     this.imageUrl,
     this.ownerId,
     this.ownerUsername,
+    this.tags = const [],
     required this.memberCount,
     this.postCount = 0,
     this.eventCount = 0,
@@ -38,6 +40,7 @@ class Community {
     imageUrl: m['image_url'],
     ownerId: m['created_by'],
     ownerUsername: m['owner_username'],
+    tags: ((m['tags'] as List?) ?? const []).map((e) => e.toString()).toList(),
     memberCount: (m['member_count'] as num).toInt(),
     postCount: (m['post_count'] as num?)?.toInt() ?? 0,
     eventCount: (m['event_count'] as num?)?.toInt() ?? 0,

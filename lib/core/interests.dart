@@ -14,6 +14,7 @@ const kInterests = <InterestOption>[
   InterestOption('Basket', '🏀'),
   InterestOption('Memancing', '🎣'),
   InterestOption('Membaca', '📚'),
+  InterestOption('Editing', '✏️'),
   InterestOption('Menulis', '✍️'),
   InterestOption('Menggambar', '🎨'),
   InterestOption('Kerajinan', '🧶'),

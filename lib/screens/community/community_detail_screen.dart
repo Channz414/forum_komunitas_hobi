@@ -18,6 +18,7 @@ import '../../widgets/post_composer.dart';
 import '../../widgets/profile_link.dart';
 import 'edit_community_screen.dart';
 import 'members_screen.dart';
+import '../../widgets/interest_tags.dart';
 
 const _reportReasons = [
   'Spam',
@@ -355,7 +356,11 @@ class _CommunityDetailView extends StatelessWidget {
             _stat(Icons.event_outlined, '${c.eventCount} Event'),
           ],
         ),
-        // deskripsi singkat; kalau perkenalan kosong, deskripsi ada di kartu
+        if (c.tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: InterestTags(tags: c.tags),
+          ),
         if (hasAbout && hasDesc)
           Padding(
             padding: const EdgeInsets.only(top: 12),

@@ -8,6 +8,7 @@ import '../../providers/post_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/community_card.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/interest_search.dart';
 import '../../widgets/user_avatar.dart';
 import 'community_detail_screen.dart';
 import 'create_community_screen.dart';
@@ -19,7 +20,15 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
+  final _text = TextEditingController();
   String _query = '';
+  Set<String> _tags = {};
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
 
   Future<void> _toggle(Community c) async {
     // keluar butuh konfirmasi, gabung langsung
@@ -52,12 +61,34 @@ class _CommunityScreenState extends State<CommunityScreen> {
     MaterialPageRoute(builder: (_) => const CreateCommunityScreen()),
   );
 
+  Future<void> _openFilter() async {
+    final mine = context.read<ProfileProvider>().interests.toSet();
+    final r = await showInterestFilterSheet(
+      context,
+      initial: _tags,
+      mine: mine,
+      title: 'Filter tag komunitas',
+      subtitle: 'Pilih tag untuk menemukan komunitas yang sesuai',
+    );
+    if (r != null && mounted) setState(() => _tags = r);
+  }
+
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<CommunityProvider>();
     final profile = context.watch<ProfileProvider>();
     final q = _query.toLowerCase();
-    bool match(Community c) => c.name.toLowerCase().contains(q);
+    final searching = q.isNotEmpty || _tags.isNotEmpty;
+
+    // teks dicocokkan ke nama dan tag; filter tag: minimal satu tag cocok
+    bool match(Community c) {
+      final textOk =
+          q.isEmpty ||
+          c.name.toLowerCase().contains(q) ||
+          c.tags.any((t) => t.toLowerCase().contains(q));
+      final tagOk = _tags.isEmpty || c.tags.any(_tags.contains);
+      return textOk && tagOk;
+    }
 
     final mine = prov.all.where((c) => c.joined && match(c)).toList();
     // komunitas milik sendiri di paling atas, sisanya tetap urut jumlah anggota
@@ -94,19 +125,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: InputDecoration(
-                  hintText: 'Cari komunitas',
-                  prefixIcon: const Icon(Icons.search),
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: EdgeInsets.zero,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(30),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
+              child: InterestSearchBar(
+                controller: _text,
+                selected: _tags,
+                hint: 'Cari nama atau tag komunitas',
+                filterTooltip: 'Filter tag',
+                onChanged: (v) => setState(() => _query = v.trim()),
+                onRemove: (t) =>
+                    setState(() => _tags = ({..._tags}..remove(t))),
+                onFilter: _openFilter,
               ),
             ),
             InkWell(
@@ -141,8 +168,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 padding: EdgeInsets.all(40),
                 child: Center(child: CircularProgressIndicator()),
               ),
-            _sectionTitle('Komunitas yang Anda Ikuti'),
-            if (joined.isEmpty && !prov.loading)
+            if (searching && joined.isEmpty && others.isEmpty && !prov.loading)
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: Text('Komunitas tidak ditemukan')),
+              ),
+            if (!searching || joined.isNotEmpty)
+              _sectionTitle('Komunitas yang Anda Ikuti'),
+            if (!searching && joined.isEmpty && !prov.loading)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20),
                 child: Text('Belum ada komunitas yang diikuti'),
@@ -152,6 +185,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: CommunityCard(
                   community: c,
+                  highlight: _tags,
                   actionLabel: c.isOwner ? null : 'Keluar',
                   onAction: () => _toggle(c),
                   onTap: () => _open(c),
@@ -163,6 +197,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: CommunityCard(
                   community: c,
+                  highlight: _tags,
                   actionLabel: 'Gabung',
                   onAction: () => _toggle(c),
                   onTap: () => _open(c),

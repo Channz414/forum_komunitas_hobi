@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../models/community.dart';
+import 'interest_tags.dart';
 
 String formatNumber(int n) =>
     n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
@@ -11,6 +12,7 @@ class CommunityCard extends StatelessWidget {
   final String? actionLabel; // null = komunitas milik sendiri (badge Pemilik)
   final VoidCallback? onAction;
   final VoidCallback? onTap;
+  final Set<String> highlight; // tag yang cocok dengan filter pencarian
 
   const CommunityCard({
     super.key,
@@ -18,6 +20,7 @@ class CommunityCard extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.onTap,
+    this.highlight = const {},
   });
 
   @override
@@ -76,6 +79,15 @@ class CommunityCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13),
                   ),
+                  if (community.tags.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: InterestTags(
+                        tags: community.tags,
+                        highlight: highlight,
+                        maxShown: 3,
+                      ),
+                    ),
                 ],
               ),
             ),

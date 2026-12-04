@@ -62,6 +62,7 @@ class CommunityProvider extends ChangeNotifier {
     String? description,
     String? about,
     String? rules,
+    List<String> tags = const [],
     XFile? image,
   }) async {
     final uid = supabase.auth.currentUser!.id;
@@ -90,6 +91,7 @@ class CommunityProvider extends ChangeNotifier {
           'description': _nullIfEmpty(description),
           'about': _nullIfEmpty(about),
           'rules': _nullIfEmpty(rules),
+          'tags': tags,
           'image_url': imageUrl,
           'created_by': uid,
         })

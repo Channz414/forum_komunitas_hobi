@@ -8,6 +8,7 @@ import '../../models/app_notification.dart';
 import '../../models/post.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/app_chip.dart';
+import '../community/community_detail_screen.dart';
 import '../post/post_detail_screen.dart';
 
 class NotificationScreen extends StatefulWidget {
@@ -22,26 +23,40 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   Future<void> _open(AppNotification n) async {
     context.read<NotificationProvider>().markRead(n);
-    if (n.postId == null) return;
-    try {
-      final row = await supabase
-          .from('posts_feed')
-          .select()
-          .eq('id', n.postId!)
-          .maybeSingle();
-      if (!mounted) return;
-      if (row == null) {
-        _snack('Postingan tidak ditemukan');
-        return;
+
+    // notifikasi tentang postingan (like, komentar): buka postingannya
+    if (n.postId != null) {
+      try {
+        final row = await supabase
+            .from('posts_feed')
+            .select()
+            .eq('id', n.postId!)
+            .maybeSingle();
+        if (!mounted) return;
+        if (row == null) {
+          _snack('Postingan tidak ditemukan');
+          return;
+        }
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PostDetailScreen(post: Post.fromMap(row)),
+          ),
+        );
+      } catch (_) {
+        if (mounted) _snack('Gagal membuka postingan');
       }
+      return;
+    }
+
+    // notifikasi tentang komunitas (misalnya dijadikan moderator)
+    if (n.communityId != null) {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PostDetailScreen(post: Post.fromMap(row)),
+          builder: (_) => CommunityDetailScreen(communityId: n.communityId!),
         ),
       );
-    } catch (_) {
-      if (mounted) _snack('Gagal membuka postingan');
     }
   }
 
@@ -51,6 +66,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
         return Icons.favorite;
       case 'comment':
         return Icons.chat_bubble;
+      case 'moderator':
+        return Icons.shield_outlined;
       default:
         return Icons.event;
     }
