@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config.dart';
-import '../../core/l10n.dart';
-import '../../core/theme.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -25,40 +23,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _snack(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
-
-  // ---------- bahasa ----------
-  Future<void> _pickLanguage() async {
-    final settings = context.read<SettingsProvider>();
-    final code = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                settings.t('settings.language'),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            for (final e in kLanguageNames.entries)
-              ListTile(
-                title: Text(e.value),
-                trailing: settings.lang == e.key
-                    ? const Icon(Icons.check, color: AppColors.accent)
-                    : null,
-                onTap: () => Navigator.pop(ctx, e.key),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (code != null) settings.setLang(code);
-  }
 
   // ---------- email ----------
   Future<void> _changeEmail() async {
@@ -278,17 +242,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: _changePassword,
                 ),
               ],
-            ),
-          ),
-          _section(t('settings.preferences')),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Icons.language),
-              title: Text(t('settings.language')),
-              subtitle: Text(kLanguageNames[settings.lang] ?? settings.lang),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _pickLanguage,
             ),
           ),
           _section(t('settings.about')),
